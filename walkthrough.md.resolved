@@ -1,0 +1,95 @@
+# VectorShift Assessment Walkthrough
+
+This document details the changes made to complete the VectorShift Frontend Technical Assessment, explaining the rationale behind the technical decisions and providing a step-by-step execution guide.
+
+## Part 1: Node Abstraction
+
+**What I Did:**
+Created a [BaseNode](file:///d:/VectorShift_Company/frontend/src/nodes/BaseNode.js#6-47) React component ([frontend/src/nodes/BaseNode.js](file:///d:/VectorShift_Company/frontend/src/nodes/BaseNode.js)) that serves as a shared wrapper for all nodes. It encapsulates the common structure:
+1. **Header bar** with an icon wrapper, title, and colored accent strip.
+2. **Body area** using the `children` prop for node-specific logic.
+3. **Dynamic handles** rendered from a configuration array (`handles` prop).
+
+Refactored [InputNode](file:///d:/VectorShift_Company/frontend/src/nodes/inputNode.js#7-49), [OutputNode](file:///d:/VectorShift_Company/frontend/src/nodes/outputNode.js#7-49), [LLMNode](file:///d:/VectorShift_Company/frontend/src/nodes/llmNode.js#6-43), and the new nodes to use this `BaseNodeWrapper`.
+Created 5 new nodes: [FilterNode](file:///d:/VectorShift_Company/frontend/src/nodes/filterNode.js#7-52), [MergeNode](file:///d:/VectorShift_Company/frontend/src/nodes/mergeNode.js#7-51), [APINode](file:///d:/VectorShift_Company/frontend/src/nodes/apiNode.js#7-52), [NoteNode](file:///d:/VectorShift_Company/frontend/src/nodes/noteNode.js#6-28), and [TimerNode](file:///d:/VectorShift_Company/frontend/src/nodes/timerNode.js#7-50).
+
+**Why & How it is Useful:**
+Previously, creating a new node required duplicating the container `div`, styling logic, and manually placing `Handle` components with inline absolute positioning.
+The new abstraction ensures consistency across the UI, dramatically reduces boilerplate code, and makes future development significantly faster. Changing the border radius or shadow for nodes only requires updating the [BaseNode](file:///d:/VectorShift_Company/frontend/src/nodes/BaseNode.js#6-47) layout or CSS once, instead of across 9 different files.
+
+## Part 2: Styling
+
+**What I Did:**
+Replaced the default inline styling with a comprehensive CSS architecture in [index.css](file:///d:/VectorShift_Company/frontend/src/index.css).
+Implemented a modern, dark-themed UI featuring:
+*   **CSS Variables (Custom Properties)** for colors, radii, spacing, and shadows to maintain a cohesive design system.
+*   **Glassmorphism effects** on the toolbar and popup modals.
+*   **Hover interactions** on the draggable node pills and node cards themselves.
+*   **Animated connections** with custom stroke colors.
+*   A responsive Submit button with CSS spinners and hover scaling.
+
+**Why & How it is Useful:**
+The original frontend was functional but unstyled. The new design dramatically improves the user experience, providing an enterprise-grade, "wow" factor that feels sleek and professional. Abstracting styles out of JS into CSS classes keeps the React components clean and purely focused on logic.
+
+## Part 3: Text Node Logic
+
+**What I Did:**
+Enhanced the [TextNode](file:///d:/VectorShift_Company/frontend/src/nodes/textNode.js#10-81) ([frontend/src/nodes/textNode.js](file:///d:/VectorShift_Company/frontend/src/nodes/textNode.js)):
+1.  **Dynamic Resizing**: Replaced the standard `<input>` with an auto-resizing `<textarea>`. Used a `useEffect` hook to calculate the content's `scrollHeight` and adjust the node's `width` dynamically based on line lengths.
+2.  **Variable Parsing**: Implemented a Regex parser (`/\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}/g`) inside a `useMemo` hook that constantly monitors the text input. It extracts unique variables entirely within React state. For each detected variable, it maps over the list and dynamically renders a `<Handle position={Position.Left} />` spaced evenly on the left side of the node.
+
+**Why & How it is Useful:**
+This provides immediate visible feedback. As authors type large prompts, the node expands naturally rather than forcing them to scroll horizontally through a tiny input box. The automatic handle generation allows seamless "templating" directly from the canvas without needing manual variable configuration steps.
+
+## Part 4: Backend Integration
+
+**What I Did:**
+*   **Frontend**: Updated [submit.js](file:///d:/VectorShift_Company/frontend/src/submit.js) to extract `nodes` and `edges` from the Zustand store. On submit, it `POST`s this JSON to the backend. It handles loading states and displays a styled, overlay alert card (`result-alert`) parsing the JSON response.
+*   **Backend**: Refactored [backend/main.py](file:///d:/VectorShift_Company/backend/main.py). Added a standard `CORSMiddleware` (vital for connecting a React dev server to a FastAPI dev server). Replaced the mock form endpoint with a robust `POST /pipelines/parse` relying on Pydantic models.
+*   **DAG Detection**: Implemented **Kahn's algorithm (Topological Sort)** in Python. For every edge source and target, we calculate the in-degree. We push zero-in-degree nodes to a queue and resolve edges until the queue empties. If the number of visited nodes equals the total configured nodes, it returns `is_dag=True`.
+
+**Why & How it is Useful:**
+This connects the static frontend UI to a functional engine. The DAG validation is critical for any node-based execution pipeline (like LangFlow or VectorShift) because cyclic references would cause infinite loops during execution.
+
+---
+
+## Step-by-Step Execution Guide
+
+### Backend Execution
+1. Open a terminal and navigate to the backend directory:
+   ```bash
+   cd d:\VectorShift_Company\backend
+   ```
+2. *(Optional but recommended)* Create and activate a Python virtual environment:
+   ```bash
+   python -m venv venv
+   # On Windows:
+   .\venv\Scripts\activate
+   ```
+3. Install the required dependencies:
+   ```bash
+   pip install fastapi uvicorn pydantic
+   ```
+4. Start the FastAPI development server:
+   ```bash
+   python -m uvicorn main:app --reload --port 8000
+   ```
+   The backend will now be listening on `http://127.0.0.1:8000`.
+
+### Frontend Execution
+1. Open a **new** terminal window and navigate to the frontend directory:
+   ```bash
+   cd d:\VectorShift_Company\frontend
+   ```
+2. Install the Node packages (including `zustand` which was added):
+   ```bash
+   npm install
+   ```
+3. Start the React development server:
+   ```bash
+   npm start
+   ```
+4. Your browser should automatically open to `http://localhost:3000`.
+   *   Drag nodes from the top toolbar onto the canvas.
+   *   Try typing `Hello {{ user }}` in a Text node to see the handles appear.
+   *   Connect nodes and click the **Submit** button to test the backend DAG detection!
